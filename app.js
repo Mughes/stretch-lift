@@ -341,6 +341,19 @@ function gymWeekHTML(date) {
 }
 function updateGymWeek() { const el = $('#gym-week'); if (el) el.outerHTML = gymWeekHTML(ui.date.lift); }
 
+// Personal best before a date: heaviest kg ever, then the most reps done at that kg.
+// (Exercises only ever logged without weight fall back to most reps.)
+function liftBest(id, before) {
+  let best = null;
+  for (const [d, g] of Object.entries(state.gymLog)) {
+    const e = d < before && g.entries[id];
+    if (!e || (e.kg == null && e.reps == null)) continue;
+    const kg = e.kg ?? -1, reps = e.reps ?? -1; // a missing value never beats a real one
+    if (!best || kg > best.kg || (kg === best.kg && reps > best.reps)) best = { kg, reps };
+  }
+  return best && { kg: best.kg < 0 ? null : best.kg, reps: best.reps < 0 ? null : best.reps };
+}
+
 function viewGym() {
   if (ui.edit.lift) return editList('lift');
   const date = ui.date.lift, ids = gymIdsFor(date), g = state.gymLog[date];
@@ -349,14 +362,16 @@ function viewGym() {
   html += `<div class="card list">
     ${ids.map(id => {
       const ex = findEx('lift', id), e = (g && g.entries[id]) || {};
+      const pb = liftBest(id, date) || {}; // shown greyed out as the placeholder until you type
+      const phReps = pb.reps != null ? pb.reps : '–', phKg = pb.kg != null ? fmtNum(pb.kg) : '–';
       return `<div class="row gym-row">
         <span class="row-name">${esc(ex.name)}${ex.archived ? '<em class="tag">removed</em>' : ''}</span>
-        <label class="num"><input type="text" inputmode="numeric" data-lift="${id}" data-field="reps" value="${e.reps ?? ''}" placeholder="–" aria-label="${esc(ex.name)} reps"><small>reps</small></label>
-        <label class="num"><input type="text" inputmode="decimal" data-lift="${id}" data-field="kg" value="${e.kg ?? ''}" placeholder="–" aria-label="${esc(ex.name)} kg"><small>kg</small></label>
+        <label class="num"><input type="text" inputmode="numeric" data-lift="${id}" data-field="reps" value="${e.reps ?? ''}" placeholder="${phReps}" aria-label="${esc(ex.name)} reps${pb.reps != null ? `, best ${phReps}` : ''}"><small>reps</small></label>
+        <label class="num"><input type="text" inputmode="decimal" data-lift="${id}" data-field="kg" value="${e.kg ?? ''}" placeholder="${phKg}" aria-label="${esc(ex.name)} kg${pb.kg != null ? `, best ${phKg}` : ''}"><small>kg</small></label>
       </div>`;
     }).join('')}
   </div>
-  <p class="hint">Log your final set. Leave an exercise blank if you skipped it.</p>`;
+  <p class="hint">Log your final set. Grey numbers are your best so far (heaviest weight, and most reps at it) — they turn black once you enter today’s. Leave an exercise blank if you skipped it.</p>`;
   html += notesCard('lift', g ? g.notes : '');
   html += `<button class="link-btn" data-action="edit" data-kind="lift">Add or edit exercises</button>`;
   return html;
